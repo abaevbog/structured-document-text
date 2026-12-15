@@ -31,7 +31,7 @@ const recovered = getAnchorContent(structure, anchor);
 if (recovered === null) {
     throw new Error(`Cannot recover chunk anchor: ${savedAnchorJSON}`);
 }
-// recovered is { text, sections, pageLabel }; its text can differ from the original excerpt.
+// recovered is { text, sections, pageLabel, segments }; its text can differ from the original excerpt.
 const positions = getAnchorPositions(structure, anchor);
 if (positions === null) {
     throw new Error(`Cannot resolve Reader positions: ${savedAnchorJSON}`);
@@ -75,7 +75,8 @@ entry is under an entry with a `null` title.
 | `sectionPart`, `sectionParts` | One-based passage number and total within a split group, which may combine short sections. |
 | `anchor` | Serializable source coverage; `null` if mapping fails. Present only with `getChunks`. |
 
-See [text types](text.d.ts) and [anchor types](anchors.d.ts) for the API.
+See [text types](text.d.ts), [anchor types](anchors.d.ts), [content types](content.d.ts) and
+[position types](positions.d.ts) for the API.
 The former `getNextChunk()` API is replaced by array iteration.
 
 ## Sizing
@@ -175,23 +176,54 @@ If a present anchor cannot be mapped, `getChunks()` keeps the text with
 `anchor: null`. Unsupported processors and unexpected programming errors throw. Synthetic text may select an
 entire element even when the chunk contains only part of its description.
 
-`getAnchorContent(structure, anchor)` resolves saved anchors against the
-supplied SDT, orders and deduplicates the covered text, and applies the whitespace
-rules above. The order is the document's, except that a paragraph's later parts
-follow its first ahead of anything between them, as they do in chunk text. It
-returns `{ text, sections, pageLabel }`, the page being that at the first
-recovered text, as the chunker names it at its first selected text, and
-`sections` where each section in the recovered text starts, the first at `0`,
-as the chunk's do in its text. It does not rerun chunking or exclusion policy. Empty, malformed or
-mixed-format anchors return `null`. Every represented PDF page must resolve some
-text, though individual rectangles on a surviving page may become empty. Every
-DOM selector must resolve; one failed selector returns `null` for the whole anchor.
-A valid whitespace-only DOM selection can return `""` after
-ordinary-text trimming; preformatted whitespace is preserved.
+`getAnchorRanges(structure, anchor)` resolves a saved anchor against the
+supplied SDT. It returns the covered text as content ranges, one per text
+node, each starting with its top-level block's index. The ranges are
+ordered, deduplicated and trimmed by the whitespace rules above. It does not
+rerun chunking or exclusion policy.
 
-`getAnchorSegments(structure, anchor)` describes the structure of the
-recovered text. It returns one segment per stretch of text from a single
-text node. A segment carries its offsets into the text, the node's ref and
+The order is the document's, with one exception: a paragraph's later parts
+follow its first part, ahead of anything between them, as in chunk text.
+
+It returns `null` when:
+
+- the anchor is empty, malformed or mixed-format;
+- a PDF page the anchor names resolves no text, though single rectangles on
+  a page that resolves some may be empty;
+- any DOM selector fails to resolve;
+- the anchor covers only ordinary whitespace. Preformatted whitespace is
+  preserved.
+
+`getAnchorContent(structure, anchor)` reads an anchor's text in one call:
+`getAnchorRanges()` read by `getBlocksContent()`. It returns `null` wherever
+`getAnchorRanges()` does.
+
+`getBlocksContent(structure, ranges)` reads content ranges as text. It reads
+an anchor's ranges and any others the same way, so text reached through an
+anchor matches text reached through blocks. It returns
+`{ text, sections, pageLabel, segments }`:
+
+- `text` is in reading order. Text that several ranges cover is read once.
+- `sections` says where each section in the text starts, the first at `0`.
+- `pageLabel` is the first text's page label, as on a chunk.
+- `segments` is described below.
+
+A range's point is a place in a text node or a top-level block's edge,
+`[index]`. An edge is the block's start where the range starts and the
+block's end where the range ends:
+
+- `[[[4], [9]]]` reads blocks 4 to 9. An outline's entries start at
+  top-level blocks, so this reads a document by its outline.
+- `[[[4, 0, 120], [4]]]` reads block 4 from a place in its text to its end.
+
+Block edges past the document's ends are taken as its ends. Text in excluded
+blocks is left out, except in a text node a range starts or ends in, so an
+anchor's ranges read everything the anchor covers. Ranges that don't
+resolve, or that have no text, return `null`.
+
+`segments` describes the structure of the text read, one segment per
+stretch of text from a single text node. A segment carries its offsets into
+the text, the node's ref and
 the node offset it starts at, the blocks over the node from the outermost to
 the one holding it, and the node's inline style. A
 consumer can render the text as the document's blocks, and can address a
@@ -211,8 +243,10 @@ PDF, or per two pages where the selection runs onto the next one, with that
 page's rectangles as `nextPageRects`; one per section of an EPUB, one for a
 snapshot, where the selected text
 follows document order, and otherwise as an anchor addresses it. Whitespace
-at either end of the selection isn't selected. A range on no text node, out
-of order, or empty once trimmed returns `null`.
+at either end of the selection isn't selected. Text in excluded blocks
+between a range's ends isn't selected either, as `getBlocksContent()` leaves
+it out. A range on no text node, out of order, or empty once trimmed returns
+`null`.
 
 `getPositionRanges(structure, positions)` goes the other way: given document
 positions, such as annotations', it finds the text each covers, so that
@@ -228,6 +262,10 @@ DOM conversion validates selector shape and format, but does not verify text
 recovery or Reader resolution: usable navigation selectors can coexist with
 `getAnchorContent() === null`. Treat failed recovery as a failure, never as empty
 text or a reason to silently substitute the original excerpt.
+
+`getPositionsAnchor(structure, positions)` is the reverse of
+`getAnchorPositions()`: it turns reader positions into an anchor over what
+they cover. It returns `null` without positions.
 
 Store the anchor as plain JSON and derive Reader positions when needed; storing
 expanded line positions too loses the storage benefit. This replaces the PR's

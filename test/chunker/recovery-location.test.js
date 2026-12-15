@@ -21,7 +21,7 @@ describe('recovering a chunk with its location', () => {
 		assert.deepEqual(new Set(chunks.map(chunk => chunk.sections[0].outlinePath.join(' > '))), new Set(['Introduction', 'Methods']));
 		assert.deepEqual(new Set(chunks.map(chunk => chunk.pageLabel)), new Set(['i', '2', '3']));
 		for (let chunk of chunks) {
-			assert.deepEqual(getAnchorContent(structure, restore(chunk.anchor)), location(chunk));
+			assert.deepEqual(location(getAnchorContent(structure, restore(chunk.anchor))), location(chunk));
 		}
 	});
 
@@ -31,7 +31,7 @@ describe('recovering a chunk with its location', () => {
 			structure.catalog.outline = [{ title: 'One', ref: [0] }, { title: 'Two', ref: [1] }];
 			let chunks = getChunks(structure, noOverlap);
 			for (let chunk of chunks) {
-				assert.deepEqual(getAnchorContent(structure, restore(chunk.anchor)), location(chunk));
+				assert.deepEqual(location(getAnchorContent(structure, restore(chunk.anchor))), location(chunk));
 			}
 			assert.deepEqual(chunks.at(-1).sections[0].outlinePath, ['Two']);
 			assert.equal(getAnchorContent(structure, chunks.at(-1).anchor).pageLabel, null);

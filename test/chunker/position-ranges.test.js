@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getChunks, getAnchorContent, getAnchorSegments, getPositionRanges } from '../../src/chunker/index.js';
+import { getChunks, getAnchorContent, getPositionRanges, getPositionsAnchor } from '../../src/chunker/index.js';
 import { pdf, pdfBlock, dom, restore, selectOffsets } from './helpers.js';
 import { discoverFixtures } from '../helpers.js';
 
@@ -105,7 +105,7 @@ describe('locating positions in the structure', () => {
 				let found = getPositionRanges(data, positions);
 				assert.ok(found.every(Boolean), `${format}/${name}: ${JSON.stringify(selection.text)} not found`);
 				// The ranges as a render of the chunk would mark them
-				let offsets = textOffsets(getAnchorSegments(data, restore(chunk.anchor)), found.flat());
+				let offsets = textOffsets(getAnchorContent(data, restore(chunk.anchor)).segments, found.flat());
 				assert.ok(offsets.length, `${format}/${name}: ${JSON.stringify(selection.text)} not on the chunk`);
 				let element = positions.some(isElementPosition);
 				if (element) {
@@ -127,4 +127,56 @@ describe('locating positions in the structure', () => {
 	// A position addressing a whole element rather than text in it
 	const isElementPosition = position => (position.type === 'CssSelector' && !position.refinedBy)
 		|| (position.type === 'FragmentSelector' && !position.value.includes(','));
+});
+
+describe('reading positions as an anchor', () => {
+	it('puts PDF rectangles behind their page, nextPageRects on the page after', () => {
+		let structure = pdf([pdfBlock('Owls hunt at night.', 0), pdfBlock('Hawks hunt by day.', 1)]);
+		let { text, positions } = recover(structure).select(13, 26);
+		assert.equal(positions.length, 1);
+		let [{ rects, nextPageRects }] = positions;
+		let anchor = getPositionsAnchor(structure, positions);
+		assert.deepEqual(anchor, { pageRects: [...rects.map(rect => [0, ...rect]), ...nextPageRects.map(rect => [1, ...rect])] });
+		assert.equal(getAnchorContent(structure, anchor).text, text);
+		// Positions apart stay apart, in the order given
+		let [first, second] = [recover(structure).select(0, 4), recover(structure).select(20, 25)];
+		let both = getPositionsAnchor(structure, [...second.positions, ...first.positions]);
+		assert.deepEqual(both.pageRects.map(([page]) => page), [1, 0]);
+		assert.equal(getAnchorContent(structure, both).text, `${first.text}\n\n${second.text}`);
+	});
+
+	it('keeps DOM positions as the selectors', () => {
+		for (let type of ['epub', 'snapshot']) {
+			let structure = dom(['First section text.', 'Second section text.'], type);
+			let { text, positions } = recover(structure).select(14, 27);
+			let anchor = getPositionsAnchor(structure, positions);
+			assert.deepEqual(anchor, { selectors: positions }, type);
+			assert.notEqual(anchor.selectors, positions, type);
+			assert.equal(getAnchorContent(structure, anchor).text, text, type);
+		}
+	});
+
+	it('gives no anchor without positions', () => {
+		assert.equal(getPositionsAnchor(twoBlocks(), []), null);
+		assert.equal(getPositionsAnchor(twoBlocks(), null), null);
+		assert.equal(getPositionsAnchor(dom(['Text.'], 'epub'), []), null);
+	});
+
+	for (let { format, name, data } of discoverFixtures()) {
+		it(`${format}/${name}: reads a selection's positions back as what they cover`, () => {
+			let [chunk] = getChunks(data).filter(chunk => chunk.text.includes('\n\n'));
+			let { text } = getAnchorContent(data, restore(chunk.anchor));
+			let boundary = text.indexOf('\n\n');
+			let end = text.indexOf(' ', boundary + 2);
+			let selection = selectOffsets(data, restore(chunk.anchor), text.lastIndexOf(' ', boundary - 1) + 1, end === -1 ? text.length : end);
+			let read = getAnchorContent(data, getPositionsAnchor(data, selection.positions));
+			assert.ok(read, `${format}/${name}: ${JSON.stringify(selection.text)} not read`);
+			// A DOM position also covers what lies between or around the selected text
+			let covered = read.text.replace(/\s+/g, ' ');
+			for (let part of selection.text.split('\n\n')) {
+				assert.ok(covered.includes(part.replace(/\s+/g, ' ')), `${format}/${name}: ${JSON.stringify(part)} not covered`);
+			}
+			if (format === 'pdf') assert.equal(covered, selection.text.replace(/\s+/g, ' '));
+		});
+	}
 });

@@ -5,10 +5,10 @@ import { document, paragraph, pdf, pdfBlock, pdfAnchor, dom, restore, selectOffs
 import { discoverFixtures } from '../helpers.js';
 
 const whole = { maxSize: 1000, minSize: 0, overlap: 0 };
-// The one chunk a short document cuts into, and everything recovered from it
+// The one chunk a short document cuts into, and what a selection of its recovered text has too
 function recover(structure) {
 	let [chunk] = getChunks(structure, whole);
-	let content = getAnchorContent(structure, restore(chunk.anchor));
+	let { segments, ...content } = getAnchorContent(structure, restore(chunk.anchor));
 	return { chunk, content, select: (start, end) => selectOffsets(structure, restore(chunk.anchor), start, end) };
 }
 // What the given positions cover, read back as an anchor of their own

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getChunks, getAnchorContent, getAnchorSegments, getRangeSelection } from '../../src/chunker/index.js';
+import { getChunks, getAnchorContent, getRangeSelection } from '../../src/chunker/index.js';
 import { pdf, pdfBlock, pdfAnchor, textDocument, restore } from './helpers.js';
 
 const whole = { maxSize: 1000, minSize: 0, overlap: 0 };
@@ -8,12 +8,8 @@ const whole = { maxSize: 1000, minSize: 0, overlap: 0 };
 // and a way to locate ranges of them as a selection
 function recover(structure) {
 	let [chunk] = getChunks(structure, whole);
-	let anchor = () => restore(chunk.anchor);
-	return {
-		text: getAnchorContent(structure, anchor()).text,
-		segments: getAnchorSegments(structure, anchor()),
-		locate: ranges => getRangeSelection(structure, ranges),
-	};
+	let { text, segments } = getAnchorContent(structure, restore(chunk.anchor));
+	return { text, segments, locate: ranges => getRangeSelection(structure, ranges) };
 }
 // What the given positions cover, read back as an anchor of their own
 const covered = (structure, positions) => getAnchorContent(structure, structure.metadata.processor.type === 'pdf'
@@ -143,7 +139,7 @@ describe('the structure of recovered text', () => {
 
 	it('is null for an anchor that does not resolve', () => {
 		let structure = pdf([pdfBlock('Owls hunt at night.')]);
-		assert.equal(getAnchorSegments(structure, null), null);
-		assert.equal(getAnchorSegments(structure, { pageRects: [[7, 0, 0, 1, 1]] }), null);
+		assert.equal(getAnchorContent(structure, null), null);
+		assert.equal(getAnchorContent(structure, { pageRects: [[7, 0, 0, 1, 1]] }), null);
 	});
 });

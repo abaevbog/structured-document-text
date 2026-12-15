@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { getChunks, getAnchorContent, getAnchorPositions, getAnchorSegments, getRangeSelection } from '../../src/chunker/index.js';
+import { getChunks, getAnchorContent, getAnchorPositions, getRangeSelection } from '../../src/chunker/index.js';
 
 export const noOverlap = { maxSize: 100, minSize: 0, overlap: 0 };
 export const paragraph = (text, extra = {}) => ({ type: 'paragraph', content: [{ text }], ...extra });
@@ -18,8 +18,7 @@ export const recoveredText = (structure, anchor) => getAnchorContent(structure, 
 // text, one per segment, the way a consumer of the segments describes a
 // selection; null for offsets not whole and in order within the text
 export function rangesBetween(structure, anchor, start, end) {
-	let segments = getAnchorSegments(structure, anchor);
-	let text = getAnchorContent(structure, anchor)?.text;
+	let { text, segments } = getAnchorContent(structure, anchor) ?? {};
 	if (!segments || !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > text.length || start >= end) return null;
 	let point = (segment, offset) => [...segment.ref, segment.offset + offset - segment.start];
 	return segments.filter(segment => Math.max(start, segment.start) < Math.min(end, segment.end))
@@ -81,8 +80,8 @@ export function roundTrip(structure, options) {
 		let { anchor } = chunk;
 		let positions = getAnchorPositions(structure, restore(anchor));
 		assert.ok(positions?.length, `No positions for ${JSON.stringify(chunk.text)}`);
-		assert.deepEqual(getAnchorContent(structure, restore(anchor)),
-			{ text: chunk.text, sections: chunk.sections, pageLabel: chunk.pageLabel });
+		let { segments, ...content } = getAnchorContent(structure, restore(anchor));
+		assert.deepEqual(content, { text: chunk.text, sections: chunk.sections, pageLabel: chunk.pageLabel });
 		return { chunk, anchor, positions };
 	});
 }

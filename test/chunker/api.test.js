@@ -11,7 +11,7 @@ it('has minimal text-only exports and a stable chunk shape', async () => {
 	assert.deepEqual(Object.keys(await import('../../src/chunker/text.js')).sort(),
 		['CHUNKER_VERSION', 'getChunkCount', 'getChunkOutline', 'getPlainTextChunks', 'getTextChunks']);
 	assert.deepEqual(Object.keys(await import('../../src/chunker/index.js')).sort(),
-		['CHUNKER_VERSION', 'getAnchorContent', 'getAnchorPositions', 'getAnchorSegments', 'getChunkCount', 'getChunkOutline', 'getChunks', 'getPlainTextChunks', 'getPositionRanges', 'getRangeSelection']);
+		['CHUNKER_VERSION', 'getAnchorContent', 'getAnchorPositions', 'getAnchorRanges', 'getBlocksContent', 'getChunkCount', 'getChunkOutline', 'getChunks', 'getPlainTextChunks', 'getPositionRanges', 'getPositionsAnchor', 'getRangeSelection']);
 	assert.ok(!('getChunks' in await import('../../src/read.js')));
 	assert.ok(!('getChunks' in await import('../../src/index.js')));
 	assert.ok(!('getTextChunks' in await import('../../src/read.js')));
