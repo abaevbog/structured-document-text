@@ -3,3 +3,4 @@ export type { ChunkingOptions, ChunkContent, ChunkOutlineEntry, TextChunk } from
 export * from './anchors.js';
 export * from './content.js';
 export * from './positions.js';
+export * from './partial.js';

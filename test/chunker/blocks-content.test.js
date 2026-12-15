@@ -1,7 +1,26 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getAnchorRanges, getBlocksContent } from '../../src/chunker/index.js';
-import { dom, paragraph, textDocument } from './helpers.js';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import { getAnchorRanges, getBlocksContent, getRangeSelection, readPartialStructure } from '../../src/chunker/index.js';
+import { openStructuredDocumentTextPack } from '../../src/pack/reader.js';
+import { packStructuredDocumentText } from '../../src/pack/writer.js';
+import { discoverFixtures } from '../helpers.js';
+import { dom, paragraph, restore, textDocument } from './helpers.js';
+
+const fixtures = discoverFixtures();
+
+async function openFixturePack(data) {
+	let warn = console.warn;
+	console.warn = () => {};
+	let bytes;
+	try {
+		bytes = packStructuredDocumentText(restore(data), { deflate: b => new Uint8Array(deflateRawSync(b)) });
+	}
+	finally {
+		console.warn = warn;
+	}
+	return openStructuredDocumentTextPack(bytes, { inflate: b => new Uint8Array(inflateRawSync(b)) });
+}
 
 // Each segment's text as a content range
 let segmentRanges = segments => segments.map(segment =>
@@ -101,4 +120,28 @@ describe('reading content ranges', () => {
 		assert.equal(getAnchorRanges(structure, selector(400, 410)), null);
 		assert.equal(getAnchorRanges(structure, selector(35, 38)), null);
 	});
+
+	for (let { format, name, data } of fixtures) {
+		it(`${format}/${name}: reads the same from part of a pack, as text a selection of it gives back`, async () => {
+			let reader = await openFixturePack(data);
+			let whole = await reader.materialize();
+			let total = whole.content.length;
+			let read = 0, selected = 0;
+			// Runs of up to eight blocks spread over the document
+			for (let first = 0; first < total; first += Math.max(8, Math.ceil(total / 12))) {
+				let last = Math.min(total - 1, first + 7);
+				let content = getBlocksContent(whole, run(first, last));
+				if (!content) continue;
+				read++;
+				assert.ok(content.segments.every(segment => segment.ref[0] >= first && segment.ref[0] <= last));
+				let partial = await readPartialStructure(reader, { ranges: run(first, last) });
+				assert.deepEqual(getBlocksContent(partial, run(first, last)), content);
+				let selection = getRangeSelection(partial, segmentRanges(content.segments));
+				if (!selection) continue;
+				selected++;
+				assert.equal(selection.text, content.text);
+			}
+			assert.ok(!read || selected, 'no run of blocks could be selected');
+		});
+	}
 });

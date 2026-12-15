@@ -2,3 +2,4 @@ export { CHUNKER_VERSION, getChunkCount, getChunkOutline, getPlainTextChunks } f
 export { getChunks, getAnchorContent, getAnchorPositions, getAnchorRanges, getPositionsAnchor } from './anchors.js';
 export { getBlocksContent } from './content.js';
 export { getPositionRanges, getRangeSelection } from './positions.js';
+export { readPartialStructure } from './partial.js';
