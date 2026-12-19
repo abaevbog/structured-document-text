@@ -1,6 +1,5 @@
-import type { StructuredDocumentText } from '../../schema.js';
+import type { PageContentRange, StructuredDocumentText } from '../../schema.js';
 import type { ChunkContent } from './text.js';
-import type { ContentRange } from './content.js';
 
 export interface PDFPosition {
 	pageIndex: number;
@@ -33,7 +32,7 @@ export interface AnchorSelection extends ChunkContent {
 
 /** Content ranges to reader positions: one selection's text, sections and page label, with the
  * positions the reader would store it as. Null when the ranges don't resolve. */
-export function getRangeSelection(structure: StructuredDocumentText, ranges: ContentRange[]): AnchorSelection | null;
+export function getRangeSelection(structure: StructuredDocumentText, ranges: PageContentRange[]): AnchorSelection | null;
 /** Reader positions to content ranges: for each position, the text it covers as one range per
  * text node in document order, or null when it covers none. */
-export function getPositionRanges(structure: StructuredDocumentText, positions: Position[]): Array<ContentRange[] | null>;
+export function getPositionRanges(structure: StructuredDocumentText, positions: Position[]): Array<PageContentRange[] | null>;

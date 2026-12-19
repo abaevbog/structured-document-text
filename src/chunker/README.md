@@ -208,15 +208,18 @@ anchor matches text reached through blocks. It returns
 - `pageLabel` is the first text's page label, as on a chunk.
 - `segments` is described below.
 
-A range's point is a place in a text node or a top-level block's edge,
-`[index]`. An edge is the block's start where the range starts and the
-block's end where the range ends:
+A range is the schema's content range, as a page's `contentRange` is: two
+boundaries, the text from the first up to the second. A boundary is a
+block's ref, which is the place before the block, or a text node's ref with
+an offset into its text:
 
-- `[[[4], [9]]]` reads blocks 4 to 9. An outline's entries start at
+- `[[[4], [10]]]` reads blocks 4 to 9. An outline's entries start at
   top-level blocks, so this reads a document by its outline.
-- `[[[4, 0, 120], [4]]]` reads block 4 from a place in its text to its end.
+- `[[[4, 0, 120], [5]]]` reads block 4 from a place in its text to its end.
+- `[[[4, 1], [4, 3]]]` reads the second and third blocks inside block 4.
+- `[page.contentRange]` reads a page.
 
-Block edges past the document's ends are taken as its ends. Text in excluded
+A boundary past the last block is the document's end. Text in excluded
 blocks is left out, except in a text node a range starts or ends in, so an
 anchor's ranges read everything the anchor covers. Ranges that don't
 resolve, or that have no text, return `null`.
@@ -227,10 +230,9 @@ the text, the node's ref and
 the node offset it starts at, the blocks over the node from the outermost to
 the one holding it, and the node's inline style. A
 consumer can render the text as the document's blocks, and can address a
-selection of it in the structure as content ranges. A content point is
-`[...ref, offset]`: a text node's ref and an offset into its text. A content
-range is `[start, end]`, two points in document order, as `makeContentRange()`
-builds one, and covers the document's text between them. A render of the
+selection of it in the structure as content ranges, each between two places
+in a segment's text node, `[...ref, offset]`, as `makeContentRange()` builds
+one. A render of the
 structure describes a selection as one range per segment it covers, so that
 nothing the render didn't show is selected.
 

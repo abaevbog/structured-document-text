@@ -1,3 +1,4 @@
+import { compareRefs, splitContentPoint } from '../range.js';
 import { getChains, getDocument, indexSpans, mergeSpans, readingOrder } from './document.js';
 import { outlinePathAt, pageLabel, sameOutlinePath } from './chunks.js';
 
@@ -9,7 +10,7 @@ const refEntries = new WeakMap();
  * text comes from. Text in excluded blocks is left out, as chunking leaves
  * it out.
  * @param {import('../../schema').StructuredDocumentText} structure
- * @param {import('./content').ContentRange[]} ranges
+ * @param {import('../../schema').PageContentRange[]} ranges
  * @returns {import('./content').SegmentedContent | null} - Null when the
  *   ranges don't resolve or have no text
  */
@@ -50,39 +51,37 @@ function describeSpans(document, spans) {
 	});
 }
 
-// The document's spans between each range's points, in the ranges' order;
-// null for a malformed range, a point on no text node, or points in text
-// that are out of order or have nothing between them. A block's edge is its
-// first text as a start and its last as an end, and may have none to give.
-// Text in excluded blocks is left out, except in a text node a point is in.
+// The document's spans between each range's boundaries, in the ranges'
+// order; null for a malformed range, a place on no text node, or places in
+// text that are out of order or have nothing between them. A boundary at a
+// block is before the block, so a range ending there leaves the block out;
+// one past the last block is the document's end.
+// Text in excluded blocks is left out, except in a text node a place is in.
 export function rangeSpans(document, ranges) {
 	if (!Array.isArray(ranges) || !ranges.length) return null;
 	if (!refEntries.has(document)) {
 		refEntries.set(document, new Map(document.entries.map(entry => [entry.ref.join('.'), entry])));
 	}
 	let entries = refEntries.get(document);
-	let count = document.blockStarts.length - 1;
-	// A point as an entry's index and an offset into its text
-	let point = (value, isEnd) => {
+	// A boundary as an entry's index and an offset into its text: a place in
+	// a text node, or the start of the first text at or after a block
+	let point = (value) => {
 		if (!Array.isArray(value) || !value.length || !value.every(Number.isInteger)) return null;
-		if (value.length === 1) {
-			let block = Math.min(count, Math.max(0, value[0] + (isEnd ? 1 : 0)));
-			let index = document.blockStarts[block] - (isEnd ? 1 : 0);
-			return { index, offset: isEnd ? document.entries[index]?.node.text.length ?? 0 : 0, edge: true };
-		}
-		let entry = entries.get(value.slice(0, -1).join('.')), offset = value.at(-1);
+		let { ref, offset } = splitContentPoint(value, document.structure.content);
+		if (offset === undefined) return { index: firstEntryFrom(document, ref), offset: 0, edge: true };
+		let entry = entries.get(ref.join('.'));
 		return entry && offset >= 0 && offset <= entry.node.text.length ? { index: entry.index, offset } : null;
 	};
 	let spans = [];
 	for (let range of ranges) {
-		let [start, end] = Array.isArray(range) && range.length === 2
-			? [point(range[0], false), point(range[1], true)] : [null, null];
+		let [start, end] = Array.isArray(range) && range.length === 2 ? range.map(point) : [null, null];
 		if (!start || !end) return null;
 		if (start.index > end.index || (start.index === end.index && start.offset >= end.offset)) {
 			if (start.edge || end.edge) continue;
 			return null;
 		}
-		for (let index = start.index; index <= end.index; index++) {
+		let last = end.edge ? end.index - 1 : end.index;
+		for (let index = start.index; index <= last; index++) {
 			let entry = document.entries[index];
 			let pointed = (index === start.index && !start.edge) || (index === end.index && !end.edge);
 			if (!pointed && isExcluded(document, entry.blockIndex)) continue;
@@ -91,6 +90,18 @@ export function rangeSpans(document, ranges) {
 		}
 	}
 	return spans;
+}
+
+// The index of the first text node at or after a ref in document order, the
+// number of text nodes when there's none
+function firstEntryFrom(document, ref) {
+	let low = 0, high = document.entries.length;
+	while (low < high) {
+		let middle = (low + high) >> 1;
+		if (compareRefs(document.entries[middle].ref, ref) < 0) low = middle + 1;
+		else high = middle;
+	}
+	return low;
 }
 
 // The spans' text with the page at its start, and where each section in it

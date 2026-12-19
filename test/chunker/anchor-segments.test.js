@@ -134,7 +134,9 @@ describe('the structure of recovered text', () => {
 		assert.equal(locate([[[0, 0, 6], [0, 0, 2]]]), null);
 		assert.equal(locate([[[0, 0, 0], [0, 0, 40]]]), null);
 		assert.equal(locate([[[0, 0, 4]]]), null);
-		assert.equal(locate([[[0, 0], [0, 0, 4]]]), null);
+		assert.equal(locate([[[0, 0, 4], [0, 0]]]), null);
+		// A text node without an offset is a boundary before it
+		assert.equal(locate([[[0, 0], [0, 0, 4]]]).text, 'Owls');
 	});
 
 	it('is null for an anchor that does not resolve', () => {

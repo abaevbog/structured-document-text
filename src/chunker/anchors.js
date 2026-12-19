@@ -33,7 +33,7 @@ export function getChunks(structure, options) {
  * Read as blocks content, the ranges give the anchor's text.
  * @param {import('../../schema').StructuredDocumentText} structure
  * @param {import('./anchors').ChunkAnchor | null} anchor
- * @returns {import('./content').ContentRange[] | null} - Null when the
+ * @returns {import('../../schema').PageContentRange[] | null} - Null when the
  *   anchor doesn't resolve or covers no text
  */
 export function getAnchorRanges(structure, anchor) {

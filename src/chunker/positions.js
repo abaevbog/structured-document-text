@@ -24,7 +24,7 @@ export function getMapper(structure) {
  * page of a PDF, or per two pages where it runs onto the next; one per
  * section of an EPUB; one for a snapshot.
  * @param {import('../../schema').StructuredDocumentText} structure
- * @param {import('./content').ContentRange[]} ranges
+ * @param {import('../../schema').PageContentRange[]} ranges
  * @returns {import('./positions').AnchorSelection | null} - Null when the
  *   ranges don't resolve
  */
@@ -63,7 +63,7 @@ function selectionSpans(document, ranges) {
  * none or isn't a position.
  * @param {import('../../schema').StructuredDocumentText} structure
  * @param {import('./positions').Position[]} positions
- * @returns {Array<import('./content').ContentRange[] | null>}
+ * @returns {Array<import('../../schema').PageContentRange[] | null>}
  */
 export function getPositionRanges(structure, positions) {
 	let mapper = getMapper(structure);

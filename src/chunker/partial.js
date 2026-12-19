@@ -23,8 +23,11 @@ export async function readPartialStructure(reader, { anchors = [], ranges = [] }
 	let total = reader.getTopLevelBlockCount();
 	let content = new Array(total);
 	let wanted = new Set();
-	// Ranges come in reading order, which can run back in the document
-	let indexes = list(ranges).flat().filter(point => Array.isArray(point) && Number.isInteger(point[0])).map(point => point[0]);
+	// Ranges come in reading order, which can run back in the document. A
+	// range that ends at a top-level block leaves the block out.
+	let indexes = list(ranges).flatMap(range => list(range).slice(0, 2).map((point, i) => (
+		Array.isArray(point) && Number.isInteger(point[0]) ? point[0] - (i === 1 && point.length === 1 ? 1 : 0) : null
+	))).filter(index => index !== null);
 	let span = indexes.length ? [Math.min(...indexes), Math.max(...indexes)] : null;
 	if (span) addBlocks(wanted, span[0], span[1], total);
 	if (type === 'pdf') {

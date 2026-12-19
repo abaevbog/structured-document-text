@@ -1,6 +1,6 @@
-import type { StructuredDocumentText } from '../../schema.js';
+import type { PageContentRange, StructuredDocumentText } from '../../schema.js';
 import type { ChunkingOptions, TextChunk } from './text.js';
-import type { ContentRange, SegmentedContent } from './content.js';
+import type { SegmentedContent } from './content.js';
 import type { CssSelector, FragmentSelector, Position, TextPositionSelector } from './positions.js';
 
 export interface PDFChunkAnchor {
@@ -21,7 +21,7 @@ export interface Chunk extends TextChunk {
  * Unsupported formats and unexpected programming errors still throw. */
 export function getChunks(structure: StructuredDocumentText, options?: ChunkingOptions): Chunk[];
 /** Recovers the text an anchor covers as content ranges, one per text node in reading order */
-export function getAnchorRanges(structure: StructuredDocumentText, anchor: ChunkAnchor | null): ContentRange[] | null;
+export function getAnchorRanges(structure: StructuredDocumentText, anchor: ChunkAnchor | null): PageContentRange[] | null;
 /** Reads the text an anchor covers */
 export function getAnchorContent(structure: StructuredDocumentText, anchor: ChunkAnchor | null): SegmentedContent | null;
 /** Reader positions as an anchor over what they cover */

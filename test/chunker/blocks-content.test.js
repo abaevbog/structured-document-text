@@ -26,8 +26,8 @@ async function openFixturePack(data) {
 let segmentRanges = segments => segments.map(segment =>
 	[[...segment.ref, segment.offset], [...segment.ref, segment.offset + segment.end - segment.start]]);
 
-// Top-level blocks first to last as one range between their edges
-let run = (first, last) => [[[first], [last]]];
+// Top-level blocks first to last as one range, which ends before the next block
+let run = (first, last) => [[[first], [last + 1]]];
 
 describe('reading content ranges', () => {
 	let birds = () => textDocument([
@@ -55,7 +55,7 @@ describe('reading content ranges', () => {
 		assert.deepEqual(sections, [{ outlinePath: ['Birds'], start: 0 }, { outlinePath: ['Fish'], start: 20 }]);
 	});
 
-	it('reads between places in the text, and from one to a block\'s edge', () => {
+	it('reads between places in the text, and between one and a block', () => {
 		let structure = birds();
 		assert.deepEqual(getBlocksContent(structure, [[[1, 0, 5], [1, 0, 9]]]), {
 			text: 'hunt',
@@ -64,8 +64,12 @@ describe('reading content ranges', () => {
 			segments: [{ start: 0, end: 4, ref: [1, 0], offset: 5, blocks: [{ type: 'paragraph', ref: [1] }] }],
 		});
 		assert.equal(getBlocksContent(structure, [[[1, 0, 10], [2, 0, 5]]]).text, 'at night.\n\nHawks');
-		assert.equal(getBlocksContent(structure, [[[1, 0, 10], [2]]]).text, 'at night.\n\nHawks hunt by day.');
+		// A range ending at a block stops before it
+		assert.equal(getBlocksContent(structure, [[[1, 0, 10], [3]]]).text, 'at night.\n\nHawks hunt by day.');
+		assert.equal(getBlocksContent(structure, [[[1, 0, 10], [2]]]).text, 'at night.');
 		assert.equal(getBlocksContent(structure, [[[1], [2, 0, 5]]]).text, 'Owls hunt at night.\n\nHawks');
+		// A text node without an offset is a boundary before it
+		assert.equal(getBlocksContent(structure, [[[1, 0], [2, 0]]]).text, 'Owls hunt at night.');
 		// Several ranges read in the text's order, what they share once
 		assert.equal(getBlocksContent(structure, [[[2, 0, 0], [2, 0, 5]], [[1, 0, 0], [1, 0, 9]], [[1, 0, 5], [1, 0, 13]]]).text,
 			'Owls hunt at\n\nHawks');
@@ -97,12 +101,39 @@ describe('reading content ranges', () => {
 		assert.equal(getRangeSelection(structure, run(1, 1)), null);
 	});
 
-	it('takes block edges past the document\'s ends as its ends', () => {
+	it('takes a boundary past the last block as the document\'s end', () => {
 		let structure = dom(['One.', 'Two.', 'Three.'], 'epub');
+		assert.equal(getBlocksContent(structure, [[[1], [3]]]).text, 'Two.\n\nThree.');
 		assert.deepEqual(getBlocksContent(structure, run(-5, 99)), getBlocksContent(structure, run(0, 2)));
 		assert.equal(getBlocksContent(structure, run(1, 99)).text, 'Two.\n\nThree.');
-		assert.equal(getBlocksContent(structure, run(2, 1)), null);
+		// Nothing between a block and itself, or an earlier one
+		assert.equal(getBlocksContent(structure, [[[1], [1]]]), null);
+		assert.equal(getBlocksContent(structure, [[[2], [1]]]), null);
 		assert.equal(getBlocksContent(structure, run(3, 9)), null);
+	});
+
+	it('takes a block inside another as a boundary', () => {
+		let item = text => ({ type: 'listitem', content: [paragraph(text)] });
+		let structure = textDocument([
+			paragraph('Birds of prey:'),
+			{ type: 'list', content: [item('Owls.'), item('Hawks.'), item('Kites.')] },
+			paragraph('All hunt.'),
+		]);
+		assert.equal(getBlocksContent(structure, [[[1, 1], [1, 2]]]).text, 'Hawks.');
+		assert.equal(getBlocksContent(structure, [[[1, 1], [2]]]).text, 'Hawks.\n\nKites.');
+		assert.equal(getBlocksContent(structure, [[[0], [1, 1]]]).text, 'Birds of prey:\n\nOwls.');
+		assert.equal(getBlocksContent(structure, [[[1, 2, 0, 0, 2], [3]]]).text, 'tes.\n\nAll hunt.');
+		// Past a block's last child is the block's end
+		assert.equal(getBlocksContent(structure, [[[1, 2], [1, 3]]]).text, 'Kites.');
+	});
+
+	it('reads a page by its content range', () => {
+		let structure = textDocument(
+			[paragraph('One.'), paragraph('Two.'), paragraph('Three.')],
+			{ pages: [{ contentRange: [[0], [2]] }, { contentRange: [[2], [3]] }, { contentRange: [[3], [3]] }] }
+		);
+		let texts = structure.catalog.pages.map(page => getBlocksContent(structure, [page.contentRange])?.text ?? null);
+		assert.deepEqual(texts, ['One.\n\nTwo.', 'Three.', null]);
 	});
 
 	it('reads an anchor\'s ranges as all the anchor covers', () => {
@@ -136,6 +167,8 @@ describe('reading content ranges', () => {
 				assert.ok(content.segments.every(segment => segment.ref[0] >= first && segment.ref[0] <= last));
 				let partial = await readPartialStructure(reader, { ranges: run(first, last) });
 				assert.deepEqual(getBlocksContent(partial, run(first, last)), content);
+				// The block the range ends at isn't read for it; a PDF's pages are read whole
+				if (format !== 'pdf') assert.equal(partial.content[last + 1], undefined);
 				let selection = getRangeSelection(partial, segmentRanges(content.segments));
 				if (!selection) continue;
 				selected++;
